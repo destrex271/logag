@@ -34,13 +34,13 @@ impl GlobalConfig {
     }
 
     pub fn fetch_bin_root(&self) -> String {
-        return std::env::current_exe()
+        std::env::current_exe()
             .unwrap()
             .parent()
             .unwrap()
             .to_str()
             .unwrap()
-            .to_string();
+            .to_string()
     }
 }
 

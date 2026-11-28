@@ -79,10 +79,10 @@ impl MemoryConsolidator {
         let mut map: HashMap<ProcessTier, String> = HashMap::new();
         map.insert(
             ProcessTier::Tier3,
-            String::from(global_config.fetch_bin_root() + "static/tier3_prompt.md"),
+            (global_config.fetch_bin_root() + "static/tier3_prompt.md"),
         );
         MemoryConsolidator {
-            worker: worker,
+            worker,
             tier_to_file_map: map,
         }
     }
@@ -96,14 +96,14 @@ impl MemoryConsolidator {
             Err(err) => Err(ConsolidationError::UnableToReadInstructions(format!(
                 "Unable to read: {}; {}",
                 path.clone(),
-                err.to_string()
+                err
             ))),
             Ok(mut fl) => {
                 let mut data: String = String::new();
                 match fl.read_to_string(&mut data) {
                     Err(err) => Err(ConsolidationError::UnableToReadInstructions(format!(
                         "Error while reading file: {}",
-                        err.to_string()
+                        err
                     ))),
                     Ok(_) => Ok(data),
                 }
@@ -116,12 +116,12 @@ impl MemoryConsolidator {
         tier_level: &ProcessTier,
         consolidation_request: ConsolidationPayload,
     ) -> Result<LLMPayload, ConsolidationError> {
-        let base_instructions = self.read_base_instruction_file(&tier_level)?;
+        let base_instructions = self.read_base_instruction_file(tier_level)?;
         let user_prompt = serde_json::to_string(&consolidation_request)
             .map_err(|err| ConsolidationError::UnreadableInputPrompt(err.to_string()))?;
         Ok(LLMPayload {
             system_prompt: base_instructions,
-            user_prompt: user_prompt,
+            user_prompt,
         })
     }
 
@@ -135,7 +135,7 @@ impl MemoryConsolidator {
             .worker
             .send_request(payload)
             .await
-            .map_err(|err| ConsolidationError::LLMFailure(err.into()));
-        return Ok(ConsolidatedResponse { response: vec![] });
+            .map_err(|err| ConsolidationError::LLMFailure(err));
+        Ok(ConsolidatedResponse { response: vec![] })
     }
 }
