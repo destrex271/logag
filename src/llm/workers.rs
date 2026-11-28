@@ -1,14 +1,34 @@
 use std::{collections::HashMap, fs::File, io::Read, path::Path};
 
+use serde::Serialize;
+
 use crate::global_config::GlobalConfig;
 
 pub enum LLMWorkerErrors {
     ProviderError(String),
 }
 
+pub struct LLMResponse {
+    raw_response: String,
+    new_user_prompts: Option<Vec<String>>,
+    consolidated_ai_response: Option<String>,
+}
+
+impl LLMResponse {
+    pub fn new(raw_response: String) -> Self {
+        LLMResponse {
+            raw_response,
+            new_user_prompts: None,
+            consolidated_ai_response: None,
+        }
+    }
+}
+
 pub enum ConsolidationError {
-    LLMFailure(String),
+    LLMFailure(LLMWorkerErrors),
     UnableToReadInstructions(String),
+    UnreadableInputPrompt(String),
+    UnableToPraseFinalPrompt(String),
     NotImplemented(String),
 }
 
@@ -26,16 +46,19 @@ pub struct ConsolidatedResponse {
     response: Vec<ConsolidateResponseSlice>,
 }
 
+#[derive(Serialize)]
 pub struct AgentPromptPayload {
     timestamp: usize,
     content: String,
 }
 
+#[derive(Serialize)]
 pub struct ConsolidationPayload {
     user_prompt: String,
     agent_prompts: AgentPromptPayload,
 }
 
+#[derive(Serialize)]
 pub struct LLMPayload {
     system_prompt: String,
     user_prompt: String,
@@ -92,17 +115,27 @@ impl MemoryConsolidator {
         &self,
         tier_level: &ProcessTier,
         consolidation_request: ConsolidationPayload,
-    ) -> LLMPayload {
-        let base_instructions = self.read_base_instruction_file(&tier_level);
-        // TODO(destrex271): Construct actual payload here.
+    ) -> Result<LLMPayload, ConsolidationError> {
+        let base_instructions = self.read_base_instruction_file(&tier_level)?;
+        let user_prompt = serde_json::to_string(&consolidation_request)
+            .map_err(|err| ConsolidationError::UnreadableInputPrompt(err.to_string()))?;
+        Ok(LLMPayload {
+            system_prompt: base_instructions,
+            user_prompt: user_prompt,
+        })
     }
 
     async fn send_memory_consolidation_request(
         &self,
         payload: LLMPayload,
     ) -> Result<ConsolidatedResponse, ConsolidationError> {
-        Err(ConsolidationError::NotImplemented(
-            "Not implemented".to_string(),
-        ))
+        let payload = serde_json::to_string(&payload)
+            .map_err(|err| ConsolidationError::UnableToPraseFinalPrompt(err.to_string()))?;
+        let _response = self
+            .worker
+            .send_request(payload)
+            .await
+            .map_err(|err| ConsolidationError::LLMFailure(err.into()));
+        return Ok(ConsolidatedResponse { response: vec![] });
     }
 }
