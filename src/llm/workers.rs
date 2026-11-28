@@ -66,7 +66,7 @@ pub struct LLMPayload {
 
 #[async_trait::async_trait]
 pub trait LLMWorker: Send + Sync {
-    async fn send_request(&self, body: String) -> Result<String, LLMWorkerErrors>;
+    async fn send_request(&self, body: String) -> Result<LLMResponse, LLMWorkerErrors>;
 }
 
 pub struct MemoryConsolidator {
