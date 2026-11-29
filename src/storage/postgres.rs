@@ -343,7 +343,7 @@ mod test {
         let storage = PostgresStorage::new(conn_string.clone());
         storage.run_migration().await.unwrap();
 
-        let project_lane = uuid::Uuid::nil();
+        let project_lane = uuid::Uuid::new_v4();
         let timestamp = "1000000".to_string();
         let user_event = LogEvent::new(
             EventType::UserInput,
@@ -379,7 +379,7 @@ mod test {
         let storage = PostgresStorage::new(conn_string.clone());
         storage.run_migration().await.unwrap();
 
-        let project_lane = uuid::Uuid::nil();
+        let project_lane = uuid::Uuid::new_v4();
         let user_timestamp = "1000000".to_string();
         let user_event = LogEvent::new(
             EventType::UserInput,
@@ -429,7 +429,7 @@ mod test {
         storage.run_migration().await.unwrap();
 
         // generate mock lanes.
-        for i in 0..n {
+        for i in 1..n {
             storage
                 .store_project_lane(format!("lane_{}", i), "2000000".to_string())
                 .await
