@@ -1,6 +1,6 @@
 // Module to house cloudflare workers ai code.
 
-use crate::llm::workers::{LLMWorker, LLMWorkerErrors};
+use crate::llm::workers::{LLMResponse, LLMWorker, LLMWorkerErrors};
 
 const CF_ACCOUNT_ID: Option<&str> = option_env!("CLOUDFLARE_ACCOUNT_ID");
 const CF_API_KEY: Option<&str> = option_env!("CLOUDFLARE_WORKERS_AI_API_KEY");
@@ -55,8 +55,14 @@ impl CloudflareWorker {
             cf_api_key: api_key.to_string(),
         }
     }
+}
 
-    pub async fn send_request(&self, body: String) -> Result<String, LLMWorkerErrors> {
+#[async_trait::async_trait]
+impl LLMWorker for CloudflareWorker {
+    async fn send_request(&self, body: String) -> Result<LLMResponse, LLMWorkerErrors> {
+        let cf_request = CFWorkerAIRequest { prompt: body };
+        let req = serde_json::to_string(&cf_request)
+            .map_err(|err| LLMWorkerErrors::ProviderError(err.to_string()))?;
         let url = String::from(BASE_URL)
             + self.cf_account_id.as_str()
             + POST_URL
@@ -66,7 +72,7 @@ impl CloudflareWorker {
             .http_client
             .post(url)
             .bearer_auth(self.cf_api_key.clone())
-            .body(body)
+            .body(req)
             .send()
             .await
             .map_err(|err| LLMWorkerErrors::ProviderError(err.to_string()))?;
@@ -79,18 +85,6 @@ impl CloudflareWorker {
             .map_err(|err| LLMWorkerErrors::ProviderError(err.to_string()))?;
 
         // Extract the generated text here
-        Ok(response.result.response)
-    }
-}
-
-impl LLMWorker for CloudflareWorker {
-    fn generate_tier1(self, _content: String) -> String {
-        "".to_string()
-    }
-    fn generate_tier2(self, _content: String) -> String {
-        "".to_string()
-    }
-    fn generate_tier3(self, _content: String) -> String {
-        "".to_string()
+        Ok(LLMResponse::new(response.result.response))
     }
 }

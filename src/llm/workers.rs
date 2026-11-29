@@ -1,10 +1,142 @@
-pub trait LLMWorker {
-    fn generate_tier1(self, content: String) -> String;
-    fn generate_tier2(self, content: String) -> String;
-    fn generate_tier3(self, content: String) -> String;
-    // Tier 4 is the raw logag storage.
-}
+use std::{collections::HashMap, fs::File, io::Read, path::Path};
+
+use serde::Serialize;
+
+use crate::global_config::GlobalConfig;
 
 pub enum LLMWorkerErrors {
     ProviderError(String),
+}
+
+pub struct LLMResponse {
+    raw_response: String,
+    new_user_prompts: Option<Vec<String>>,
+    consolidated_ai_response: Option<String>,
+}
+
+impl LLMResponse {
+    pub fn new(raw_response: String) -> Self {
+        LLMResponse {
+            raw_response,
+            new_user_prompts: None,
+            consolidated_ai_response: None,
+        }
+    }
+}
+
+pub enum ConsolidationError {
+    LLMFailure(LLMWorkerErrors),
+    UnableToReadInstructions(String),
+    UnreadableInputPrompt(String),
+    UnableToPraseFinalPrompt(String),
+    NotImplemented(String),
+}
+
+#[derive(Clone, PartialEq, Eq, Hash)]
+pub enum ProcessTier {
+    Tier3,
+}
+
+pub struct ConsolidateResponseSlice {
+    user_prompt: String,
+    agent_response: String,
+}
+
+pub struct ConsolidatedResponse {
+    response: Vec<ConsolidateResponseSlice>,
+}
+
+#[derive(Serialize)]
+pub struct AgentPromptPayload {
+    timestamp: usize,
+    content: String,
+}
+
+#[derive(Serialize)]
+pub struct ConsolidationPayload {
+    user_prompt: String,
+    agent_prompts: AgentPromptPayload,
+}
+
+#[derive(Serialize)]
+pub struct LLMPayload {
+    system_prompt: String,
+    user_prompt: String,
+}
+
+#[async_trait::async_trait]
+pub trait LLMWorker: Send + Sync {
+    async fn send_request(&self, body: String) -> Result<LLMResponse, LLMWorkerErrors>;
+}
+
+pub struct MemoryConsolidator {
+    worker: Box<dyn LLMWorker>,
+    tier_to_file_map: HashMap<ProcessTier, String>,
+}
+
+impl MemoryConsolidator {
+    #![allow(dead_code)]
+    fn new(worker: Box<dyn LLMWorker>, global_config: &GlobalConfig) -> Self {
+        let mut map: HashMap<ProcessTier, String> = HashMap::new();
+        map.insert(
+            ProcessTier::Tier3,
+            global_config.fetch_bin_root() + "static/tier3_prompt.md",
+        );
+        MemoryConsolidator {
+            worker,
+            tier_to_file_map: map,
+        }
+    }
+
+    fn read_base_instruction_file(
+        &self,
+        tier_level: &ProcessTier,
+    ) -> Result<String, ConsolidationError> {
+        let path = self.tier_to_file_map.get(&tier_level.clone()).unwrap();
+        match File::open(Path::new(path.clone().as_str())) {
+            Err(err) => Err(ConsolidationError::UnableToReadInstructions(format!(
+                "Unable to read: {}; {}",
+                path.clone(),
+                err
+            ))),
+            Ok(mut fl) => {
+                let mut data: String = String::new();
+                match fl.read_to_string(&mut data) {
+                    Err(err) => Err(ConsolidationError::UnableToReadInstructions(format!(
+                        "Error while reading file: {}",
+                        err
+                    ))),
+                    Ok(_) => Ok(data),
+                }
+            }
+        }
+    }
+
+    fn create_memory_consolidation_request(
+        &self,
+        tier_level: &ProcessTier,
+        consolidation_request: ConsolidationPayload,
+    ) -> Result<LLMPayload, ConsolidationError> {
+        let base_instructions = self.read_base_instruction_file(tier_level)?;
+        let user_prompt = serde_json::to_string(&consolidation_request)
+            .map_err(|err| ConsolidationError::UnreadableInputPrompt(err.to_string()))?;
+        Ok(LLMPayload {
+            system_prompt: base_instructions,
+            user_prompt,
+        })
+    }
+
+    async fn send_memory_consolidation_request(
+        &self,
+        payload: LLMPayload,
+    ) -> Result<ConsolidatedResponse, ConsolidationError> {
+        let payload = serde_json::to_string(&payload)
+            .map_err(|err| ConsolidationError::UnableToPraseFinalPrompt(err.to_string()))?;
+        let _response = self
+            .worker
+            .send_request(payload)
+            .await
+            .map_err(ConsolidationError::LLMFailure);
+        Ok(ConsolidatedResponse { response: vec![] })
+    }
 }
