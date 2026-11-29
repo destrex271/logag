@@ -79,7 +79,7 @@ impl MemoryConsolidator {
         let mut map: HashMap<ProcessTier, String> = HashMap::new();
         map.insert(
             ProcessTier::Tier3,
-            (global_config.fetch_bin_root() + "static/tier3_prompt.md"),
+            global_config.fetch_bin_root() + "static/tier3_prompt.md",
         );
         MemoryConsolidator {
             worker,
@@ -135,7 +135,7 @@ impl MemoryConsolidator {
             .worker
             .send_request(payload)
             .await
-            .map_err(|err| ConsolidationError::LLMFailure(err));
+            .map_err(ConsolidationError::LLMFailure);
         Ok(ConsolidatedResponse { response: vec![] })
     }
 }

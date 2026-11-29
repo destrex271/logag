@@ -60,6 +60,9 @@ impl CloudflareWorker {
 #[async_trait::async_trait]
 impl LLMWorker for CloudflareWorker {
     async fn send_request(&self, body: String) -> Result<LLMResponse, LLMWorkerErrors> {
+        let cf_request = CFWorkerAIRequest { prompt: body };
+        let req = serde_json::to_string(&cf_request)
+            .map_err(|err| LLMWorkerErrors::ProviderError(err.to_string()))?;
         let url = String::from(BASE_URL)
             + self.cf_account_id.as_str()
             + POST_URL
@@ -69,7 +72,7 @@ impl LLMWorker for CloudflareWorker {
             .http_client
             .post(url)
             .bearer_auth(self.cf_api_key.clone())
-            .body(body)
+            .body(req)
             .send()
             .await
             .map_err(|err| LLMWorkerErrors::ProviderError(err.to_string()))?;
