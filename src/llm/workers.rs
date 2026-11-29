@@ -75,6 +75,7 @@ pub struct MemoryConsolidator {
 }
 
 impl MemoryConsolidator {
+    #![allow(dead_code)]
     fn new(worker: Box<dyn LLMWorker>, global_config: &GlobalConfig) -> Self {
         let mut map: HashMap<ProcessTier, String> = HashMap::new();
         map.insert(

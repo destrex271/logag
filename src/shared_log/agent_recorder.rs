@@ -89,7 +89,6 @@ impl SharedLog for AgentRecorder {
         tracing::info_span!("generated embeddings");
 
         let storage = self.storage.clone();
-        let project_lane = project_lane;
         tokio::spawn(async move {
             tracing::info!("inserting user embeddings for event id: {}", user_event_id);
             // Store embeddings.
