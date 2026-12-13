@@ -1,5 +1,5 @@
-mod embeddings;
 pub mod dreamer;
+mod embeddings;
 pub mod event_aggregator;
 pub mod global_config;
 pub(crate) mod harnesses;
