@@ -46,8 +46,14 @@ impl LLMWorkerManager {
     ) -> Box<dyn LLMWorker + Send> {
         match provider {
             Cloudflare => Box::new(CloudflareWorker::new(model_identifier)),
-            Dummy => panic!("Dummy does not exist!"),
+            _Dummy => panic!("Dummy does not exist!"),
             _ => panic!("Unavailable LLMWorker provider."),
         }
+    }
+}
+
+impl Default for LLMWorkerManager {
+    fn default() -> Self {
+        Self::new()
     }
 }

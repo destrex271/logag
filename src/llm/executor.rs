@@ -43,16 +43,14 @@ impl SharedPoolExecutor {
         SharedPoolExecutor {
             store_worker: store,
             issue_worker: Mutex::new(release),
-            global_config: global_config,
+            global_config,
         }
     }
 
     async fn checkout_worker(&self) -> Result<Worker, PoolErrors> {
         match self.issue_worker.lock().await.recv().await {
             Some(worker) => Ok(worker),
-            None => Err(PoolErrors::NoWorkersAvailable(format!(
-                "No workers available yet"
-            ))),
+            None => Err(PoolErrors::NoWorkersAvailable("No workers available yet".to_string())),
         }
     }
 
