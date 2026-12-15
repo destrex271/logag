@@ -50,7 +50,9 @@ impl SharedPoolExecutor {
     async fn checkout_worker(&self) -> Result<Worker, PoolErrors> {
         match self.issue_worker.lock().await.recv().await {
             Some(worker) => Ok(worker),
-            None => Err(PoolErrors::NoWorkersAvailable("No workers available yet".to_string())),
+            None => Err(PoolErrors::NoWorkersAvailable(
+                "No workers available yet".to_string(),
+            )),
         }
     }
 
