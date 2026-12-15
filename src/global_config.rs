@@ -2,7 +2,7 @@ use std::{fs::File, io::Read, path::Path};
 
 use serde::{Deserialize, Serialize};
 
-use crate::storage::traits::StorageBackend;
+use crate::{llm::workers::LLMProvider, storage::traits::StorageBackend};
 
 pub const CONFIG_PATH: &str = "config/";
 
@@ -10,6 +10,8 @@ pub const CONFIG_PATH: &str = "config/";
 pub struct GlobalConfig {
     pub storage_backend: StorageBackend,
     pub database_connection_string: String,
+    pub llm_provider: LLMProvider,
+    pub model_indentifier: String,
 }
 
 impl GlobalConfig {
@@ -54,6 +56,7 @@ mod tests {
         let config = GlobalConfig {
             storage_backend: StorageBackend::Postgres,
             database_connection_string: "postgres://localhost:5432/test".into(),
+            llm_provider: LLMProvider::Dummy,
         };
         let serialized = toml::to_string(&config).unwrap();
         let deserialized: GlobalConfig = toml::from_str(&serialized).unwrap();

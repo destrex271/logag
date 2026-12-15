@@ -2,6 +2,12 @@ pub enum LLMWorkerErrors {
     ProviderError(String),
 }
 
+#[derive(Clone, Deserialize, Serialize)]
+pub enum LLMProvider {
+    Cloudflare,
+    Dummy,
+}
+
 pub struct LLMResponse {
     raw_response: String,
     new_user_prompts: Option<Vec<String>>,
