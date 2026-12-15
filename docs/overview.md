@@ -1,89 +1,109 @@
-Based on the changes across the commits, the memory consolidation logic (`MemoryConsolidator` and associated structs/enums) has been refactored out of `src/llm/workers.rs` and moved into a new multi-file module `dreamer` (`src/dreamer/mod.rs` and `src/dreamer/service.rs`).
-
-Below are the updated and newly created documentation files under `docs/`.
+Based on the commits pushed in the past 24 hours, here are the documentation updates corresponding to the changes in `src/`.
 
 ---
 
-### `docs/dreamer/overview.md`
+### `docs/global_config.md`
+
 ```markdown
-# Dreamer Module
+# Global Configuration
 
-## Overview
-The `dreamer` module is responsible for background memory processing, prompt consolidation, and managing consolidation pipelines across different processing tiers.
+The `global_config` module defines the centralized configuration settings for the application.
 
-## Module Structure
-- **`service.rs`**: Implements the `MemoryConsolidator` service, associated data structures, and consolidation error handling logic using underlying LLM workers.
+## Configuration Structure
+
+### `GlobalConfig`
+
+| Field | Type | Description |
+| :--- | :--- | :--- |
+| `storage_backend` | `StorageBackend` | The storage backend implementation (e.g., Postgres). |
+| `database_connection_string` | `String` | Database connection URI string. |
+| `llm_provider` | `LLMProvider` | The selected LLM provider backend (`Cloudflare`, `Dummy`). |
+| `model_indentifier` | `String` | Identifier name/path of the target LLM model. |
+
+## Constants
+
+- `CONFIG_PATH`: Default path for configuration files (`config/`).
 ```
 
 ---
 
-### `docs/dreamer/service.md`
+### `docs/llm/overview.md`
+
 ```markdown
-# Dreamer Service (`dreamer::service`)
+# LLM Module Overview
 
-## Overview
-The `service` module handles memory consolidation workflows by formatting prompt payloads, loading tier-based instruction templates, and dispatching consolidation requests to LLM workers.
+The `llm` module provides integrations, worker abstractions, and execution pooling for interacting with Large Language Models.
 
-## Types
+## Module Structure
 
-### `MemoryConsolidator`
-Main service struct responsible for orchestrating memory consolidation.
+- **`workers` (`docs/llm/workers.md`)**: Defines the `LLMWorker` trait, worker management (`LLMWorkerManager`), response structures, and supported provider types (`LLMProvider`).
+- **`executor` (`docs/llm/executor.md`)**: Manages concurrency and worker lifecycle via the `SharedPoolExecutor`.
+- **`cloudflare` (`docs/llm/cloudflare.md`)**: Cloudflare Workers AI integration backend.
+```
 
-- **Fields**:
-  - `worker: Box<dyn LLMWorker>`: The LLM worker instance handling LLM request execution.
-  - `tier_to_file_map: HashMap<ProcessTier, String>`: Map linking processing tiers to system instruction files.
+---
 
-- **Methods**:
-  - `new(worker: Box<dyn LLMWorker>, global_config: &GlobalConfig) -> Self`: Initializes the consolidator and registers instruction file paths (e.g., mapping `ProcessTier::Tier3` to `static/tier3_prompt.md`).
-  - `read_base_instruction_file(&self, tier_level: &ProcessTier) -> Result<String, ConsolidationError>`: Reads the static system instruction markdown file for a given tier.
-  - `create_memory_consolidation_request(&self, tier_level: &ProcessTier, consolidation_request: ConsolidationPayload) -> Result<LLMPayload, ConsolidationError>`: Combines base instructions and serialized consolidation payload into an `LLMPayload`.
-  - `async send_memory_consolidation_request(&self, payload: LLMPayload) -> Result<ConsolidatedResponse, ConsolidationError>`: Serializes the payload and sends it via the configured `LLMWorker`.
+### `docs/llm/executor.md`
 
-### `ProcessTier`
-Enum representing consolidation processing tiers:
-- `Tier3`
+```markdown
+# Shared Pool Executor (`src/llm/executor.rs`)
 
-### `ConsolidationPayload` & Prompt Payloads
-- **`AgentPromptPayload`**: Captures agent prompt metadata (`timestamp: usize`, `content: String`).
-- **`ConsolidationPayload`**: Combines `user_prompt` with `agent_prompts: AgentPromptPayload`.
-- **`LLMPayload`**: Formats the final request with `system_prompt` and `user_prompt`.
+The `executor` module manages worker resource pooling to limit concurrent LLM worker instances to a bounded pool size.
 
-### Responses
-- **`ConsolidatedResponse`**: Contains a list of `ConsolidateResponseSlice` structs (`user_prompt` and `agent_response`).
+## Structs
 
-### `ConsolidationError`
-Error enum covering failure states during memory consolidation:
-- `LLMFailure(LLMWorkerErrors)`
-- `UnableToReadInstructions(String)`
-- `UnreadableInputPrompt(String)`
-- `UnableToPraseFinalPrompt(String)`
-- `NotImplemented(String)`
+### `SharedPoolExecutor`
+
+A thread-safe worker pool leveraging Tokio MPSC channels to checkout and check in worker instances.
+
+#### Fields
+- `store_worker: tokio::sync::mpsc::Sender<Worker>`: Sender channel used to return workers back to the pool.
+- `issue_worker: Mutex<tokio::sync::mpsc::Receiver<Worker>>`: Mutex-guarded receiver used to dispense available workers.
+- `global_config: GlobalConfig`: Application global configuration.
+
+#### Methods
+- `async fn new(pool_size: usize, global_config: GlobalConfig) -> SharedPoolExecutor`: Initializes the worker pool by creating `pool_size` concrete workers through `LLMWorkerManager` configured with `llm_provider` and `model_indentifier`.
+- `async fn checkout_worker(&self) -> Result<Worker, PoolErrors>`: Acquires an available worker from the pool.
+- `async fn free_worker(&self, worker: Worker) -> Result<(), PoolErrors>`: Returns a previously checked-out worker back into the pool.
+
+## Types & Errors
+
+### `Worker`
+- Type alias: `Box<dyn LLMWorker>`
+
+### `PoolErrors`
+- `UnableToReturnWorker(String)`: Failed to return a worker back to the pool channel.
+- `NoWorkersAvailable(String)`: Worker checkout failed or the channel closed.
+- `UnableToStartPool(String)`: Failed to enqueue workers during pool initialization.
 ```
 
 ---
 
 ### `docs/llm/workers.md`
+
 ```markdown
-# LLM Workers (`llm::workers`)
+# LLM Workers (`src/llm/workers.rs`)
 
-## Overview
-Defines core traits and response types for interacting with LLM providers.
+The `workers` module defines interfaces and common types for LLM provider implementations.
 
-> **Note**: Memory consolidation logic previously residing in this module (`MemoryConsolidator`, `ConsolidationError`, etc.) has been moved to `crate::dreamer::service`.
+## Enums
 
-## Interfaces
+### `LLMProvider`
 
-### `LLMWorker` Trait
-Async trait for provider implementations:
-```rust
-#[async_trait::async_trait]
-pub trait LLMWorker: Send + Sync {
-    async fn send_request(&self, body: String) -> Result<LLMResponse, LLMWorkerErrors>;
-}
-```
+Represents supported LLM backend providers:
+- `Cloudflare`: Cloudflare Workers AI backend.
+- `Dummy`: Mock provider for testing and development.
 
-## Types
-- **`LLMResponse`**: Encapsulates raw string response content from the provider.
-- **`LLMWorkerErrors`**: Enum representing errors occurring during LLM request handling:
-  - `ProviderError(String)`
+### `LLMWorkerErrors`
+
+- `ProviderError(String)`: Error returned by the underlying LLM provider.
+
+## Structs
+
+### `LLMResponse`
+
+Represents a completed response from an LLM invocation.
+
+- `raw_response: String`: Raw text output from the model.
+- `new_user_prompts: Option<Vec<String>>`: Optional follow-up prompts generated.
 ```
