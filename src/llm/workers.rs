@@ -1,3 +1,7 @@
+use serde::{Deserialize, Serialize};
+
+use crate::llm::{cloudflare::CloudflareWorker, workers::LLMProvider::Cloudflare};
+
 pub enum LLMWorkerErrors {
     ProviderError(String),
 }
@@ -27,4 +31,29 @@ impl LLMResponse {
 #[async_trait::async_trait]
 pub trait LLMWorker: Send + Sync {
     async fn send_request(&self, body: String) -> Result<LLMResponse, LLMWorkerErrors>;
+}
+
+pub struct LLMWorkerManager {}
+
+impl LLMWorkerManager {
+    pub fn new() -> LLMWorkerManager {
+        LLMWorkerManager {}
+    }
+
+    pub fn return_concrete_worker(
+        &self,
+        provider: LLMProvider,
+        model_identifier: String,
+    ) -> Box<dyn LLMWorker> {
+        match provider {
+            Cloudflare => Box::new(CloudflareWorker::new(model_identifier)),
+            _ => panic!("Not a valid worker!"),
+        }
+    }
+}
+
+impl Default for LLMWorkerManager {
+    fn default() -> Self {
+        Self::new()
+    }
 }
