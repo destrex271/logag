@@ -38,6 +38,10 @@ pub trait SharedLog {
         user_input_id: uuid::Uuid,
         project_lane: uuid::Uuid,
     ) -> Result<LogContent, SharedLogErrors>;
+    fn find_all_user_events_grouped_by_similar_for_project(
+        &self,
+        project_lane: uuid::Uuid,
+    ) -> Result<Vec<Vec<String>>, SharedLogErrors>;
 }
 
 #[async_trait::async_trait]

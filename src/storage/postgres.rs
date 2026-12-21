@@ -299,6 +299,34 @@ impl StorageEngine for PostgresStorage {
         }
         Ok(lanes)
     }
+    async fn get_all_user_events_for_project_lane(
+        &self,
+        project_lane: uuid::Uuid,
+    ) -> Result<Vec<(uuid::Uuid, String)>, StorageEngineErrors> {
+        let mut connection = self.acquire_connection().await?;
+        let mut user_events: Vec<(uuid::Uuid, String)> = Vec::new();
+        let rows = sqlx::query(
+            r#"
+            SELECT id, content FROM LogEvent WHERE project_lane=$1
+            "#,
+        )
+        .bind(project_lane)
+        .fetch_all(&mut *connection)
+        .await
+        .map_err(|err| StorageEngineErrors::DatabaseError(Box::new(err)))?;
+
+        for row in rows {
+            let id = row
+                .try_get("id")
+                .map_err(|err| StorageEngineErrors::DatabaseError(Box::new(err)))?;
+            let content = row
+                .try_get("content")
+                .map_err(|err| StorageEngineErrors::DatabaseError(Box::new(err)))?;
+            let unit = (id, content);
+            user_events.push(unit);
+        }
+        Ok(user_events)
+    }
 }
 
 #[cfg(test)]

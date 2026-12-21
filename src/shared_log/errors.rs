@@ -6,6 +6,7 @@ pub enum SharedLogErrors {
     UnexpectedStorageLevelError(StorageEngineErrors),
     NoMatchingEntry(String),
     UnableToGenerateEmbeddings(String),
+    UnableToRetrieveAllUserInputs(String),
 }
 
 impl fmt::Display for SharedLogErrors {
@@ -19,6 +20,9 @@ impl fmt::Display for SharedLogErrors {
             }
             SharedLogErrors::UnableToGenerateEmbeddings(msg) => {
                 write!(f, "unable to generate embeddings: {}", msg)
+            }
+            SharedLogErrors::UnableToRetrieveAllUserInputs(msg) => {
+                write!(f, "unable to read all events in project: {}", msg)
             }
         }
     }

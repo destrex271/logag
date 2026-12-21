@@ -113,6 +113,10 @@ pub trait StorageEngine: Send + Sync + 'static {
     async fn get_all_project_lanes(
         &self,
     ) -> Result<HashMap<uuid::Uuid, String>, StorageEngineErrors>;
+    async fn get_all_user_events_for_project_lane(
+        &self,
+        project_lane: uuid::Uuid,
+    ) -> Result<Vec<(uuid::Uuid, String)>, StorageEngineErrors>;
 }
 
 #[cfg(test)]

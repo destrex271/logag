@@ -2,7 +2,7 @@ use crate::embeddings::fastembed::FastEmbeddingService;
 use crate::embeddings::traits::EmbeddingsService;
 use crate::global_config::GlobalConfig;
 use crate::shared_log::errors::SharedLogErrors;
-use crate::shared_log::log::LogContent;
+use crate::shared_log::log::{LogContent, LogEvent};
 use crate::shared_log::traits::{Event, SharedLog};
 use crate::shared_log::user_embedding_model::SlimUserEmbeddingInput;
 use crate::storage::traits::{StorageBackendProvider, StorageEngine, StorageEngineErrors};
@@ -185,6 +185,18 @@ impl SharedLog for AgentRecorder {
                 err
             ))),
         }
+    }
+
+    fn find_all_user_events_grouped_by_similar_for_project(
+        &self,
+        project_lane: uuid::Uuid,
+    ) -> Result<Vec<Vec<String>>, SharedLogErrors>{
+        let storage = self.storage.clone();
+        let engine = storage.get().unwrap();
+        let handle = Handle::current();
+        let result: Result<LogEvent, StorageEngineErrors> = tokio::task::block_in_place(|| {
+            handle.block_on(engine.get)
+        })
     }
 }
 

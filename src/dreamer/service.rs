@@ -1,10 +1,9 @@
-use std::{collections::HashMap, fs::File, io::Read, path::Path};
+use std::{collections::HashMap, fs::File, io::Read, path::Path, sync::Arc};
 
 use serde::Serialize;
 
 use crate::{
-    global_config::GlobalConfig,
-    llm::workers::{LLMWorker, LLMWorkerErrors},
+    global_config::GlobalConfig, llm::workers::{LLMWorker, LLMWorkerErrors}, shared_log::{self, agent_recorder::AgentRecorder},
 };
 
 pub enum ConsolidationError {
@@ -49,6 +48,7 @@ pub struct LLMPayload {
 
 pub struct MemoryConsolidator {
     worker: Box<dyn LLMWorker>,
+    shared_log: std::sync::Arc<AgentRecorder>,
     tier_to_file_map: HashMap<ProcessTier, String>,
 }
 
@@ -56,14 +56,34 @@ impl MemoryConsolidator {
     #![allow(dead_code)]
     fn new(worker: Box<dyn LLMWorker>, global_config: &GlobalConfig) -> Self {
         let mut map: HashMap<ProcessTier, String> = HashMap::new();
+        let recorder = Arc::new(AgentRecorder::new());
         map.insert(
             ProcessTier::Tier3,
             global_config.fetch_bin_root() + "static/tier3_prompt.md",
         );
+        recorder.initialize(global_config.clone());
         MemoryConsolidator {
             worker,
+            shared_log: recorder,
             tier_to_file_map: map,
         }
+    }
+
+    pub async fn trigger_dreams_for_project(
+        &self,
+        expected_tiers: Vec<ProcessTier>,
+        project_id: uuid::Uuid,
+    ) -> Result<(), ConsolidationError> {
+        let user_prompts = self.shared_log.;
+        for tier_level in expected_tiers{
+            // Create req.
+            let req = self.create_memory_consolidation_request(&tier_level, consolidation_request)
+            // Send req.
+            // Read Response of consolidation.
+            // Store the generated facts.
+        }
+
+        Ok(())
     }
 
     fn read_base_instruction_file(
