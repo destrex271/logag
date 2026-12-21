@@ -1,9 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::{
-    global_config::GlobalConfig,
-    llm::{cloudflare::CloudflareWorker, workers::LLMProvider::Cloudflare},
-};
+use crate::llm::{cloudflare::CloudflareWorker, workers::LLMProvider::Cloudflare};
 
 pub enum LLMWorkerErrors {
     ProviderError(String),
@@ -40,7 +37,7 @@ pub struct LLMWorkerManager {}
 
 impl LLMWorkerManager {
     pub fn new() -> LLMWorkerManager {
-        return LLMWorkerManager {};
+        LLMWorkerManager {}
     }
 
     pub fn return_concrete_worker(
@@ -52,5 +49,11 @@ impl LLMWorkerManager {
             Cloudflare => Box::new(CloudflareWorker::new(model_identifier)),
             _ => panic!("Not a valid worker!"),
         }
+    }
+}
+
+impl Default for LLMWorkerManager {
+    fn default() -> Self {
+        Self::new()
     }
 }
