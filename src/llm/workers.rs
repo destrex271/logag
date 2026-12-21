@@ -1,3 +1,5 @@
+use serde::{Deserialize, Serialize};
+
 use crate::{
     global_config::GlobalConfig,
     llm::{cloudflare::CloudflareWorker, workers::LLMProvider::Cloudflare},
