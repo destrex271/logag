@@ -3,7 +3,7 @@ use std::{collections::HashMap, fs::File, io::Read, path::Path, sync::Arc};
 use serde::Serialize;
 
 use crate::{
-    global_config::GlobalConfig, llm::workers::{LLMWorker, LLMWorkerErrors}, shared_log::{self, agent_recorder::AgentRecorder},
+    global_config::GlobalConfig, llm::workers::{LLMWorker, LLMWorkerErrors}, shared_log::{self, agent_recorder::AgentRecorder, traits::SharedLog},
 };
 
 pub enum ConsolidationError {
@@ -74,7 +74,8 @@ impl MemoryConsolidator {
         expected_tiers: Vec<ProcessTier>,
         project_id: uuid::Uuid,
     ) -> Result<(), ConsolidationError> {
-        let user_prompts = self.shared_log.;
+        let grouped_user_prompts = self.shared_log.find_all_user_events_grouped_by_similar_for_project(project_id);
+        // let ai_responses_for_user_prompts =
         for tier_level in expected_tiers{
             // Create req.
             let req = self.create_memory_consolidation_request(&tier_level, consolidation_request)

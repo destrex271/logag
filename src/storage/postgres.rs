@@ -341,11 +341,11 @@ impl StorageEngine for PostgresStorage {
     async fn bulk_get_log_content(
         &self,
         ids: Vec<uuid::Uuid>,
-    ) -> Result<Vec<LogContent>, StorageEngineErrors> {
+    ) -> Result<Vec<(uuid::Uuid, LogContent)>, StorageEngineErrors> {
         let mut connection = self.acquire_connection().await?;
         let query = sqlx::query(
             r#"
-            SELECT content FROM LogEvent WHERE id = ANY($1)
+            SELECT id, content FROM LogEvent WHERE id = ANY($1)
             "#,
         )
         .bind(ids);
@@ -358,16 +358,20 @@ impl StorageEngine for PostgresStorage {
         let iref = rows
             .iter()
             .map(|row| {
+                let id: uuid::Uuid = row.try_get("id").map_err(|_| {
+                    StorageEngineErrors::NoDataForField("no id found".to_string())
+                })?;
                 let user_content: String = row.try_get("content").map_err(|_| {
                     StorageEngineErrors::NoDataForField("no data found".to_string())
                 })?;
-                Ok(LogContent {
-                    content: user_content,
-                })
+                Ok((
+                    id,
+                    LogContent {
+                        content: user_content,
+                    },
+                ))
             })
-            .collect::<Result<Vec<LogContent>, StorageEngineErrors>>()?
-            .into_iter()
-            .collect();
+            .collect::<Result<Vec<(uuid::Uuid, LogContent)>, StorageEngineErrors>>()?;
         Ok(iref)
     }
 }

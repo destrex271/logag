@@ -41,7 +41,7 @@ pub trait SharedLog {
     fn find_all_user_events_grouped_by_similar_for_project(
         &self,
         project_lane: uuid::Uuid,
-    ) -> Result<Vec<Vec<String>>, SharedLogErrors>;
+    ) -> Result<Vec<Vec<(uuid::Uuid, String)>>, SharedLogErrors>;
 }
 
 #[async_trait::async_trait]

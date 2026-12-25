@@ -195,7 +195,7 @@ impl SharedLog for AgentRecorder {
     fn find_all_user_events_grouped_by_similar_for_project(
         &self,
         project_lane: uuid::Uuid,
-    ) -> Result<Vec<Vec<String>>, SharedLogErrors> {
+    ) -> Result<Vec<Vec<(uuid::Uuid, String)>>, SharedLogErrors> {
         let storage = self.storage.clone();
         let engine = storage.get().unwrap();
         let handle = Handle::current();
@@ -205,7 +205,7 @@ impl SharedLog for AgentRecorder {
             });
 
         let events = result.map_err(SharedLogErrors::UnexpectedStorageLevelError)?;
-        let mut grouped_events: Vec<Vec<String>> = Vec::new();
+        let mut grouped_events: Vec<Vec<(uuid::Uuid, String)>> = Vec::new();
         let mut already_read_events: HashSet<uuid::Uuid> = HashSet::new();
 
         for (event_id, content) in events {
@@ -235,7 +235,7 @@ impl SharedLog for AgentRecorder {
             grouped_events.push(
                 contents
                     .into_iter()
-                    .map(|log_content| log_content.get_content())
+                    .map(|(id, log_content)| (id, log_content.get_content()))
                     .collect(),
             );
         }
@@ -355,7 +355,7 @@ pub(crate) mod test_utils {
         async fn bulk_get_log_content(
             &self,
             _ids: Vec<uuid::Uuid>,
-        ) -> Result<Vec<LogContent>, StorageEngineErrors> {
+        ) -> Result<Vec<(uuid::Uuid, LogContent)>, StorageEngineErrors> {
             Ok(Vec::new())
         }
     }

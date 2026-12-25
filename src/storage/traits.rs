@@ -125,7 +125,7 @@ pub trait StorageEngine: Send + Sync + 'static {
     async fn bulk_get_log_content(
         &self,
         ids: Vec<uuid::Uuid>,
-    ) -> Result<Vec<LogContent>, StorageEngineErrors>;
+    ) -> Result<Vec<(uuid::Uuid, LogContent)>, StorageEngineErrors>;
 }
 
 #[cfg(test)]
