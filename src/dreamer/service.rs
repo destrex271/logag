@@ -75,7 +75,7 @@ impl MemoryConsolidator {
         project_id: uuid::Uuid,
     ) -> Result<(), ConsolidationError> {
         let grouped_user_prompts = self.shared_log.find_all_user_events_grouped_by_similar_for_project(project_id);
-        // let ai_responses_for_user_prompts =
+        let ai_responses_for_user_prompts = self.shared_log
         for tier_level in expected_tiers{
             // Create req.
             let req = self.create_memory_consolidation_request(&tier_level, consolidation_request)

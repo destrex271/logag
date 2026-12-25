@@ -358,9 +358,9 @@ impl StorageEngine for PostgresStorage {
         let iref = rows
             .iter()
             .map(|row| {
-                let id: uuid::Uuid = row.try_get("id").map_err(|_| {
-                    StorageEngineErrors::NoDataForField("no id found".to_string())
-                })?;
+                let id: uuid::Uuid = row
+                    .try_get("id")
+                    .map_err(|_| StorageEngineErrors::NoDataForField("no id found".to_string()))?;
                 let user_content: String = row.try_get("content").map_err(|_| {
                     StorageEngineErrors::NoDataForField("no data found".to_string())
                 })?;
@@ -372,6 +372,38 @@ impl StorageEngine for PostgresStorage {
                 ))
             })
             .collect::<Result<Vec<(uuid::Uuid, LogContent)>, StorageEngineErrors>>()?;
+        Ok(iref)
+    }
+
+    async fn bulk_get_ai_content_ids(
+        &self,
+        ids: Vec<uuid::Uuid>,
+    ) -> Result<Vec<uuid::Uuid>, StorageEngineErrors> {
+        let mut connection = self.acquire_connection().await?;
+        let query = sqlx::query(
+            r#"
+            SELECT log_event_id FROM CachedAgentResponse WHERE user_query_id = ANY($1)
+            "#,
+        )
+        .bind(ids);
+
+        let rows = query
+            .fetch_all(&mut *connection)
+            .await
+            .map_err(|err| StorageEngineErrors::DatabaseError(Box::new(err)))?;
+
+        let iref = rows
+            .iter()
+            .map(|row| {
+                let id: uuid::Uuid = row.try_get("log_event_id").map_err(|_| {
+                    StorageEngineErrors::NoDataForField("no ai event found".to_string())
+                })?;
+                Ok(id)
+            })
+            .collect::<Result<Vec<uuid::Uuid>, StorageEngineErrors>>()?
+            .into_iter()
+            .collect();
+
         Ok(iref)
     }
 }
@@ -513,5 +545,170 @@ mod test {
 
         let lanes = storage.get_all_project_lanes().await.unwrap();
         assert_eq!(lanes.len(), n);
+    }
+
+    #[tokio::test]
+    async fn test_postgres_storage_bulk_get_log_content() {
+        let (_container, conn_string) = setup_postgres_container().await;
+        let storage = PostgresStorage::new(conn_string.clone());
+        storage.run_migration().await.unwrap();
+
+        let project_lane = uuid::Uuid::new_v4();
+
+        let first_event = LogEvent::new(
+            EventType::UserInput,
+            "first content".to_string(),
+            "1000000".to_string(),
+            project_lane,
+        );
+        let second_event = LogEvent::new(
+            EventType::UserInput,
+            "second content".to_string(),
+            "2000000".to_string(),
+            project_lane,
+        );
+        let ignored_event = LogEvent::new(
+            EventType::UserInput,
+            "ignored content".to_string(),
+            "3000000".to_string(),
+            project_lane,
+        );
+
+        storage
+            .store_event(&first_event, project_lane)
+            .await
+            .unwrap();
+        storage
+            .store_event(&second_event, project_lane)
+            .await
+            .unwrap();
+        storage
+            .store_event(&ignored_event, project_lane)
+            .await
+            .unwrap();
+
+        let ids = vec![first_event.get_id(), second_event.get_id()];
+        let contents = storage.bulk_get_log_content(ids).await.unwrap();
+
+        assert_eq!(contents.len(), 2);
+        let contents_by_id: HashMap<uuid::Uuid, String> = contents
+            .into_iter()
+            .map(|(id, content)| (id, content.get_content()))
+            .collect();
+        assert_eq!(
+            contents_by_id.get(&first_event.get_id()),
+            Some(&"first content".to_string())
+        );
+        assert_eq!(
+            contents_by_id.get(&second_event.get_id()),
+            Some(&"second content".to_string())
+        );
+        assert!(!contents_by_id.contains_key(&ignored_event.get_id()));
+    }
+
+    #[tokio::test]
+    async fn test_postgres_storage_bulk_get_ai_content_ids() {
+        let (_container, conn_string) = setup_postgres_container().await;
+        let storage = PostgresStorage::new(conn_string.clone());
+        storage.run_migration().await.unwrap();
+
+        let project_lane = uuid::Uuid::new_v4();
+
+        let first_user_event = LogEvent::new(
+            EventType::UserInput,
+            "first user input".to_string(),
+            "1000000".to_string(),
+            project_lane,
+        );
+        let first_agent_event = LogEvent::new(
+            EventType::AgentOutput,
+            "first agent output".to_string(),
+            "2000000".to_string(),
+            project_lane,
+        );
+        let second_user_event = LogEvent::new(
+            EventType::UserInput,
+            "second user input".to_string(),
+            "3000000".to_string(),
+            project_lane,
+        );
+        let second_agent_event = LogEvent::new(
+            EventType::AgentOutput,
+            "second agent output".to_string(),
+            "4000000".to_string(),
+            project_lane,
+        );
+        let ignored_user_event = LogEvent::new(
+            EventType::UserInput,
+            "ignored user input".to_string(),
+            "5000000".to_string(),
+            project_lane,
+        );
+        let ignored_agent_event = LogEvent::new(
+            EventType::AgentOutput,
+            "ignored agent output".to_string(),
+            "6000000".to_string(),
+            project_lane,
+        );
+
+        storage
+            .store_event(&first_user_event, project_lane)
+            .await
+            .unwrap();
+        storage
+            .store_event(&first_agent_event, project_lane)
+            .await
+            .unwrap();
+        storage
+            .store_event(&second_user_event, project_lane)
+            .await
+            .unwrap();
+        storage
+            .store_event(&second_agent_event, project_lane)
+            .await
+            .unwrap();
+        storage
+            .store_event(&ignored_user_event, project_lane)
+            .await
+            .unwrap();
+        storage
+            .store_event(&ignored_agent_event, project_lane)
+            .await
+            .unwrap();
+
+        storage
+            .store_cached_agent_response(
+                first_agent_event.get_id(),
+                first_user_event.get_id(),
+                project_lane,
+            )
+            .await
+            .unwrap();
+        storage
+            .store_cached_agent_response(
+                second_agent_event.get_id(),
+                second_user_event.get_id(),
+                project_lane,
+            )
+            .await
+            .unwrap();
+        storage
+            .store_cached_agent_response(
+                ignored_agent_event.get_id(),
+                ignored_user_event.get_id(),
+                project_lane,
+            )
+            .await
+            .unwrap();
+
+        let ids = vec![first_user_event.get_id(), second_user_event.get_id()];
+        let ai_content_ids = storage.bulk_get_ai_content_ids(ids).await.unwrap();
+
+        assert_eq!(ai_content_ids.len(), 2);
+        let returned_ids: std::collections::HashSet<uuid::Uuid> =
+            ai_content_ids.into_iter().collect();
+        assert!(returned_ids.contains(&first_agent_event.get_id()));
+        assert!(returned_ids.contains(&second_agent_event.get_id()));
+        assert!(!returned_ids.contains(&ignored_agent_event.get_id()));
     }
 }

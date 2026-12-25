@@ -4,7 +4,7 @@ use crate::embeddings::fastembed::FastEmbeddingService;
 use crate::embeddings::traits::EmbeddingsService;
 use crate::global_config::GlobalConfig;
 use crate::shared_log::errors::SharedLogErrors;
-use crate::shared_log::log::LogContent;
+use crate::shared_log::log::{LogContent, LogEvent};
 use crate::shared_log::traits::{Event, SharedLog};
 use crate::shared_log::user_embedding_model::SlimUserEmbeddingInput;
 use crate::storage::traits::{StorageBackendProvider, StorageEngine, StorageEngineErrors};
@@ -242,6 +242,12 @@ impl SharedLog for AgentRecorder {
 
         Ok(grouped_events)
     }
+
+    fn get_all_ai_prompts_for_user_prompt_ids(
+        &self,
+        user_event_ids: Vec<uuid::Uuid>,
+    ) -> Result<Vec<LogEvent>, SharedLogErrors> {
+    }
 }
 
 #[cfg(test)]
@@ -356,6 +362,13 @@ pub(crate) mod test_utils {
             &self,
             _ids: Vec<uuid::Uuid>,
         ) -> Result<Vec<(uuid::Uuid, LogContent)>, StorageEngineErrors> {
+            Ok(Vec::new())
+        }
+
+        async fn bulk_get_ai_content_ids(
+            &self,
+            _ids: Vec<uuid::Uuid>,
+        ) -> Result<Vec<uuid::Uuid>, StorageEngineErrors> {
             Ok(Vec::new())
         }
     }
