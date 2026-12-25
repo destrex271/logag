@@ -406,6 +406,66 @@ impl StorageEngine for PostgresStorage {
 
         Ok(iref)
     }
+
+    async fn store_fact_user_question(
+        &self,
+        user_question: String,
+        generated_on: String,
+    ) -> Result<uuid::Uuid, StorageEngineErrors> {
+        let seconds = generated_on.parse::<isize>().map_err(|_| {
+            StorageEngineErrors::NoDataForField(format!("invalid timestamp: {}", generated_on))
+        })?;
+        let datetime = DateTime::from_timestamp(seconds as i64, 0)
+            .ok_or(StorageEngineErrors::InvalidTimestamp(seconds))?
+            .naive_utc();
+
+        let mut connection = self.acquire_connection().await?;
+        let row = sqlx::query(
+            r#"
+            INSERT INTO FactUserQuestion (user_question, generated_on)
+            VALUES ($1, $2)
+            RETURNING id
+            "#,
+        )
+        .bind(user_question)
+        .bind(datetime)
+        .fetch_one(&mut *connection)
+        .await
+        .map_err(|err| StorageEngineErrors::DatabaseError(Box::new(err)))?;
+
+        row.try_get("id")
+            .map_err(|_| StorageEngineErrors::NoDataForField("no fact user question id found".to_string()))
+    }
+
+    async fn store_fact_agent_response(
+        &self,
+        agent_response: String,
+        generated_on: String,
+        user_event_id: uuid::Uuid,
+    ) -> Result<(), StorageEngineErrors> {
+        let seconds = generated_on.parse::<isize>().map_err(|_| {
+            StorageEngineErrors::NoDataForField(format!("invalid timestamp: {}", generated_on))
+        })?;
+        let datetime = DateTime::from_timestamp(seconds as i64, 0)
+            .ok_or(StorageEngineErrors::InvalidTimestamp(seconds))?
+            .naive_utc();
+
+        let mut connection = self.acquire_connection().await?;
+        sqlx::query(
+            r#"
+            INSERT INTO FactAgentResponse (agent_response, generated_on, user_event_id)
+            VALUES ($1, $2, $3)
+            "#,
+        )
+        .bind(agent_response)
+        .bind(datetime)
+        .bind(user_event_id)
+        .execute(&mut *connection)
+        .await
+        .map_err(|err| StorageEngineErrors::DatabaseError(Box::new(err)))?;
+
+        Ok(())
+    }
 }
 
 #[cfg(test)]

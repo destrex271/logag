@@ -130,6 +130,17 @@ pub trait StorageEngine: Send + Sync + 'static {
         &self,
         ids: Vec<uuid::Uuid>,
     ) -> Result<Vec<uuid::Uuid>, StorageEngineErrors>;
+    async fn store_fact_user_question(
+        &self,
+        user_question: String,
+        generated_on: String,
+    ) -> Result<uuid::Uuid, StorageEngineErrors>;
+    async fn store_fact_agent_response(
+        &self,
+        agent_response: String,
+        generated_on: String,
+        user_event_id: uuid::Uuid,
+    ) -> Result<(), StorageEngineErrors>;
 }
 
 #[cfg(test)]

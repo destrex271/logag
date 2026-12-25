@@ -38,6 +38,10 @@ impl AgentRecorder {
             .set(std::sync::Mutex::new(Box::new(model)));
     }
 
+    pub(crate) fn storage(&self) -> Option<&Box<dyn StorageEngine>> {
+        self.storage.get()
+    }
+
     fn get_embeddings(&self, user_content: String) -> Result<Vec<f32>, SharedLogErrors> {
         let embeddings: Option<Vec<f32>> = self.embedding_model.get().and_then(|model| {
             model.lock().ok().and_then(|mut m| {
@@ -392,6 +396,23 @@ pub(crate) mod test_utils {
             _ids: Vec<uuid::Uuid>,
         ) -> Result<Vec<uuid::Uuid>, StorageEngineErrors> {
             Ok(Vec::new())
+        }
+
+        async fn store_fact_user_question(
+            &self,
+            _user_question: String,
+            _generated_on: String,
+        ) -> Result<uuid::Uuid, StorageEngineErrors> {
+            Ok(uuid::Uuid::nil())
+        }
+
+        async fn store_fact_agent_response(
+            &self,
+            _agent_response: String,
+            _generated_on: String,
+            _user_event_id: uuid::Uuid,
+        ) -> Result<(), StorageEngineErrors> {
+            Ok(())
         }
     }
 }

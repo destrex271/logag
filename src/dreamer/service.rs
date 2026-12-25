@@ -18,6 +18,8 @@ pub enum ConsolidationError {
     UnreadableInputPrompt(String),
     UnableToPraseFinalPrompt(String),
     UnableToParseConsolidationResponse(String),
+    UnableToStoreFactUserQuestion(String),
+    UnableToStoreFactAgentResponse(String),
     NotImplemented(String),
 }
 
@@ -123,13 +125,42 @@ impl MemoryConsolidator {
                     })
                     .collect(),
             };
-            let _req =
+            let req =
                 self.create_memory_consolidation_request(&tier_level, consolidation_request)?;
             // Send req.
+            let response = self.send_memory_consolidation_request(req).await?;
             // Read Response of consolidation.
             // Store the generated facts.
+            for slice in response.response {
+                self.store_consolidation_facts(slice.user_prompt, slice.agent_response)
+                    .await?;
+            }
         }
 
+        Ok(())
+    }
+
+    pub async fn store_consolidation_facts(
+        &self,
+        user_question: String,
+        agent_response: String,
+    ) -> Result<(), ConsolidationError> {
+        let storage = self.shared_log.storage().ok_or_else(|| {
+            ConsolidationError::UnableToStoreFactUserQuestion(
+                "storage engine is not initialized".to_string(),
+            )
+        })?;
+        let generated_on = chrono::Utc::now().timestamp().to_string();
+        let user_question_id = storage
+            .store_fact_user_question(user_question, generated_on.clone())
+            .await
+            .map_err(|err| {
+                ConsolidationError::UnableToStoreFactUserQuestion(err.to_string())
+            })?;
+        storage
+            .store_fact_agent_response(agent_response, generated_on, user_question_id)
+            .await
+            .map_err(|err| ConsolidationError::UnableToStoreFactAgentResponse(err.to_string()))?;
         Ok(())
     }
 
