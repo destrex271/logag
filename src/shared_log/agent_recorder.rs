@@ -125,7 +125,7 @@ impl SharedLog for AgentRecorder {
         });
     }
 
-    fn find_similar_user_events(
+    fn find_all_similar_user_events(
         &self,
         user_content: String,
         project_lane: uuid::Uuid,
@@ -318,6 +318,21 @@ pub(crate) mod test_utils {
             &self,
         ) -> Result<std::collections::HashMap<uuid::Uuid, String>, StorageEngineErrors> {
             Ok(std::collections::HashMap::new())
+        }
+
+        async fn get_all_user_events_for_project_lane(
+            &self,
+            _project_lane: uuid::Uuid,
+        ) -> Result<Vec<(uuid::Uuid, String)>, StorageEngineErrors> {
+            Ok(Vec::new())
+        }
+
+        async fn get_all_similar_user_input_embedding(
+            &self,
+            _embedding: Vec<f32>,
+            _project_lane: uuid::Uuid,
+        ) -> Result<Vec<SlimUserEmbeddingInput>, StorageEngineErrors> {
+            Ok(Vec::new())
         }
     }
 }

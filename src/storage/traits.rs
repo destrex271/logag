@@ -117,6 +117,11 @@ pub trait StorageEngine: Send + Sync + 'static {
         &self,
         project_lane: uuid::Uuid,
     ) -> Result<Vec<(uuid::Uuid, String)>, StorageEngineErrors>;
+    async fn get_all_similar_user_input_embedding(
+        &self,
+        embedding: Vec<f32>,
+        project_lane: uuid::Uuid,
+    ) -> Result<Vec<SlimUserEmbeddingInput>, StorageEngineErrors>;
 }
 
 #[cfg(test)]

@@ -155,48 +155,10 @@ impl StorageEngine for PostgresStorage {
         embedding: Vec<f32>,
         project_lane: uuid::Uuid,
     ) -> Result<SlimUserEmbeddingInput, StorageEngineErrors> {
-        let embedding_as_vec: String = format!(
-            "[{}]",
-            embedding
-                .iter()
-                .map(|v| v.to_string())
-                .collect::<Vec<_>>()
-                .join(", ")
-        );
-
-        let query = sqlx::query(
-            r#"
-            WITH closest_matches AS (
-                SELECT user_event_id FROM UserInputEmbedding WHERE project_lane = $2 ORDER BY embedding <=> $1::vector ASC LIMIT 1
-            )
-            SELECT * FROM closest_matches ORDER BY user_event_id DESC;
-            "#,
-        )
-        .bind(&embedding_as_vec)
-        .bind(project_lane);
-
-        let mut connection = self.acquire_connection().await?;
-        let rows = query
-            .fetch_all(&mut *connection)
-            .await
-            .map_err(|error| StorageEngineErrors::DatabaseError(Box::new(error)))?;
-
-        let mut input_reference: Vec<SlimUserEmbeddingInput> = rows
-            .iter()
-            .map(|row| {
-                let user_event_id: uuid::Uuid = row.try_get("user_event_id").map_err(|_| {
-                    StorageEngineErrors::NoDataForField(
-                        "no user event id reference found".to_string(),
-                    )
-                })?;
-
-                Ok(SlimUserEmbeddingInput { user_event_id })
-            })
-            .collect::<Result<Vec<SlimUserEmbeddingInput>, StorageEngineErrors>>()?
-            .into_iter()
-            .collect();
-
-        match input_reference.pop() {
+        let events = self
+            .get_all_similar_user_input_embedding(embedding, project_lane)
+            .await?;
+        match events.last().cloned() {
             Some(result) => Ok(result),
             None => Err(StorageEngineErrors::NoDataForField(String::from(
                 "No similar user embeddings found.",
@@ -326,6 +288,54 @@ impl StorageEngine for PostgresStorage {
             user_events.push(unit);
         }
         Ok(user_events)
+    }
+
+    async fn get_all_similar_user_input_embedding(
+        &self,
+        embedding: Vec<f32>,
+        project_lane: uuid::Uuid,
+    ) -> Result<Vec<SlimUserEmbeddingInput>, StorageEngineErrors> {
+        let embedding_as_vec: String = format!(
+            "[{}]",
+            embedding
+                .iter()
+                .map(|v| v.to_string())
+                .collect::<Vec<_>>()
+                .join(", ")
+        );
+
+        let query = sqlx::query(
+            r#"
+            WITH closest_matches AS (
+                SELECT user_event_id FROM UserInputEmbedding WHERE project_lane = $2 ORDER BY embedding <=> $1::vector ASC LIMIT 1
+            )
+            SELECT * FROM closest_matches ORDER BY user_event_id DESC;
+            "#,
+        )
+        .bind(&embedding_as_vec)
+        .bind(project_lane);
+
+        let mut connection = self.acquire_connection().await?;
+        let rows = query
+            .fetch_all(&mut *connection)
+            .await
+            .map_err(|error| StorageEngineErrors::DatabaseError(Box::new(error)))?;
+
+        let input_reference: Vec<SlimUserEmbeddingInput> = rows
+            .iter()
+            .map(|row| {
+                let user_event_id: uuid::Uuid = row.try_get("user_event_id").map_err(|_| {
+                    StorageEngineErrors::NoDataForField(
+                        "no user event id reference found".to_string(),
+                    )
+                })?;
+
+                Ok(SlimUserEmbeddingInput { user_event_id })
+            })
+            .collect::<Result<Vec<SlimUserEmbeddingInput>, StorageEngineErrors>>()?
+            .into_iter()
+            .collect();
+        Ok(input_reference)
     }
 }
 
