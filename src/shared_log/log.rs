@@ -7,7 +7,7 @@ use uuid::Timestamp;
 
 #[derive(Debug, Deserialize, JsonSchema, Clone)]
 pub struct LogContent {
-    content: String,
+    pub content: String,
 }
 
 #[derive(Debug, Deserialize, Clone)]
@@ -51,6 +51,20 @@ impl LogContent {
 }
 
 impl LogEvent {
+    pub fn from_stored_content(id: uuid::Uuid, content: LogContent) -> Self {
+        let timestamp = id
+            .get_timestamp()
+            .map(|timestamp| timestamp.to_unix().0 as isize)
+            .unwrap_or(0);
+        Self {
+            id: id.to_string(),
+            event_type: EventType::AgentOutput,
+            content,
+            timestamp: timestamp.to_string(),
+            project_lane: uuid::Uuid::nil().to_string(),
+        }
+    }
+
     pub fn new(
         event_type: EventType,
         content: String,

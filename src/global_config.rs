@@ -57,6 +57,7 @@ mod tests {
             storage_backend: StorageBackend::Postgres,
             database_connection_string: "postgres://localhost:5432/test".into(),
             llm_provider: LLMProvider::Dummy,
+            model_indentifier: "test-model".into(),
         };
         let serialized = toml::to_string(&config).unwrap();
         let deserialized: GlobalConfig = toml::from_str(&serialized).unwrap();

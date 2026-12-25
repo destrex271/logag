@@ -113,6 +113,34 @@ pub trait StorageEngine: Send + Sync + 'static {
     async fn get_all_project_lanes(
         &self,
     ) -> Result<HashMap<uuid::Uuid, String>, StorageEngineErrors>;
+    async fn get_all_user_events_for_project_lane(
+        &self,
+        project_lane: uuid::Uuid,
+    ) -> Result<Vec<(uuid::Uuid, String)>, StorageEngineErrors>;
+    async fn get_all_similar_user_input_embedding(
+        &self,
+        embedding: Vec<f32>,
+        project_lane: uuid::Uuid,
+    ) -> Result<Vec<SlimUserEmbeddingInput>, StorageEngineErrors>;
+    async fn bulk_get_log_content(
+        &self,
+        ids: Vec<uuid::Uuid>,
+    ) -> Result<Vec<(uuid::Uuid, LogContent)>, StorageEngineErrors>;
+    async fn bulk_get_ai_content_ids(
+        &self,
+        ids: Vec<uuid::Uuid>,
+    ) -> Result<Vec<uuid::Uuid>, StorageEngineErrors>;
+    async fn store_fact_user_question(
+        &self,
+        user_question: String,
+        generated_on: String,
+    ) -> Result<uuid::Uuid, StorageEngineErrors>;
+    async fn store_fact_agent_response(
+        &self,
+        agent_response: String,
+        generated_on: String,
+        user_event_id: uuid::Uuid,
+    ) -> Result<(), StorageEngineErrors>;
 }
 
 #[cfg(test)]

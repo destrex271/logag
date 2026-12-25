@@ -122,6 +122,8 @@ impl EventAggregator {
             global_config: GlobalConfig {
                 storage_backend: crate::storage::traits::StorageBackend::Postgres,
                 database_connection_string: "postgres://localhost:5432/test".into(),
+                llm_provider: crate::llm::workers::LLMProvider::Dummy,
+                model_indentifier: "test-model".into(),
             },
             lang_service: LanguageService::new(),
         }
@@ -147,6 +149,8 @@ mod tests {
         let global_config = GlobalConfig {
             storage_backend: crate::storage::traits::StorageBackend::Postgres,
             database_connection_string: "postgres://localhost:5432/test".into(),
+            llm_provider: crate::llm::workers::LLMProvider::Dummy,
+            model_indentifier: "test-model".into(),
         };
 
         let aggregator = EventAggregator {

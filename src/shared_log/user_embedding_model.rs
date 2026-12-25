@@ -6,6 +6,7 @@ use uuid;
 //     embedding: Vec<f32>,
 // }
 
+#[derive(Clone)]
 pub struct SlimUserEmbeddingInput {
     pub user_event_id: uuid::Uuid,
 }

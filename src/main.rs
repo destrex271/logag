@@ -1,6 +1,9 @@
 use clap::Parser;
+use logag::dreamer::http_handler::DreamerHTTPHandler;
+use logag::dreamer::service::MemoryConsolidator;
 use logag::event_aggregator::EventAggregator;
 use logag::global_config::GlobalConfig;
+use logag::llm::workers::LLMWorkerManager;
 use logag::observability::Observability;
 use logag::project_management::ProjectManagementService;
 use logag::recorder_http_resp_handler::RecordHTTPResponseHandler;
@@ -40,6 +43,12 @@ async fn main() -> anyhow::Result<()> {
 
     let storage = create_storage_service(config.clone()).await;
     let retrieval_engine = RetrievalEngine::new(config.clone());
+    let worker_manager = LLMWorkerManager::new();
+    let dreamer_worker = worker_manager.return_concrete_worker(
+        config.llm_provider.clone(),
+        config.model_indentifier.clone(),
+    );
+    let dreamer = Arc::new(MemoryConsolidator::new(dreamer_worker, &config));
     let aggregator = EventAggregator::new(config);
     let project_mgmt_service = ProjectManagementService::new(storage).await;
 
@@ -64,12 +73,14 @@ async fn main() -> anyhow::Result<()> {
     );
 
     let record_router = Arc::new(RecordHTTPResponseHandler::new(aggregator)).router();
+    let dreamer_router = Arc::new(DreamerHTTPHandler::new(dreamer)).router();
 
     let router: axum::Router = axum::Router::new()
         .nest_service("/mcp", mcp_service)
         .nest_service("/read_mcp", read_mcp_service)
         .nest_service("/project_management", project_management_mcp)
-        .merge(record_router);
+        .merge(record_router)
+        .merge(dreamer_router);
     let tcp_listener = tokio::net::TcpListener::bind(MCP_BIND_ADDR).await?;
     tracing::info!("Started HTTP + MCP endpoints at {}", MCP_BIND_ADDR);
     let _ = axum::serve(tcp_listener, router).await;
