@@ -337,6 +337,39 @@ impl StorageEngine for PostgresStorage {
             .collect();
         Ok(input_reference)
     }
+
+    async fn bulk_get_log_content(
+        &self,
+        ids: Vec<uuid::Uuid>,
+    ) -> Result<Vec<LogContent>, StorageEngineErrors> {
+        let mut connection = self.acquire_connection().await?;
+        let query = sqlx::query(
+            r#"
+            SELECT content FROM LogEvent WHERE id = ANY($1)
+            "#,
+        )
+        .bind(ids);
+
+        let rows = query
+            .fetch_all(&mut *connection)
+            .await
+            .map_err(|err| StorageEngineErrors::DatabaseError(Box::new(err)))?;
+
+        let iref = rows
+            .iter()
+            .map(|row| {
+                let user_content: String = row.try_get("content").map_err(|_| {
+                    StorageEngineErrors::NoDataForField("no data found".to_string())
+                })?;
+                Ok(LogContent {
+                    content: user_content,
+                })
+            })
+            .collect::<Result<Vec<LogContent>, StorageEngineErrors>>()?
+            .into_iter()
+            .collect();
+        Ok(iref)
+    }
 }
 
 #[cfg(test)]

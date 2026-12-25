@@ -37,6 +37,31 @@ impl AgentRecorder {
             .embedding_model
             .set(std::sync::Mutex::new(Box::new(model)));
     }
+
+   fn get_embeddings(
+       &self,
+       user_content: String,
+   ) -> Result<Vec<f32>, SharedLogErrors>{
+       let embeddings: Option<Vec<f32>> = self.embedding_model.get().and_then(|model| {
+            model.lock().ok().and_then(|mut m| {
+                m.generate_embeddings(vec![user_content.clone()])
+                    .ok()
+                    .and_then(|v| v.into_iter().next())
+            })
+        });
+
+        match embeddings {
+            Some(data) => {
+                return Ok(data);
+            }
+            None => {
+                return Err(SharedLogErrors::UnableToGenerateEmbeddings(format!(
+                    "Unable to generate vector embeddings for {}",
+                    user_content.clone()
+                )));
+            }
+        };
+   }
 }
 
 impl SharedLog for AgentRecorder {
@@ -130,6 +155,17 @@ impl SharedLog for AgentRecorder {
         user_content: String,
         project_lane: uuid::Uuid,
     ) -> Result<Vec<Vec<String>>, SharedLogErrors> {
+        let embeddings_data = self.get_embeddings(user_content)?;
+
+        let storage = self.storage.clone();
+        let engine = storage.get().unwrap();
+        let handle = Handle::current();
+        let result: Result<Vec<SlimUserEmbeddingInput>, StorageEngineErrors> =
+            tokio::task::block_in_place(|| {
+                handle.block_on(
+                    engine.get_all_similar_user_input_embedding(embeddings_data, project_lane),
+                )
+            });
     }
 
     fn find_similar_user_event(
@@ -138,26 +174,7 @@ impl SharedLog for AgentRecorder {
         project_lane: uuid::Uuid,
     ) -> Result<SlimUserEmbeddingInput, SharedLogErrors> {
         // Generate embedding.
-        let embeddings: Option<Vec<f32>> = self.embedding_model.get().and_then(|model| {
-            model.lock().ok().and_then(|mut m| {
-                m.generate_embeddings(vec![user_content.clone()])
-                    .ok()
-                    .and_then(|v| v.into_iter().next())
-            })
-        });
-
-        let mut embeddings_data: Vec<f32> = vec![];
-        match embeddings {
-            Some(data) => {
-                embeddings_data = data;
-            }
-            None => {
-                return Err(SharedLogErrors::UnableToGenerateEmbeddings(format!(
-                    "Unable to generate vector embeddings for {}",
-                    user_content.clone()
-                )));
-            }
-        };
+        let embeddings_data = self.get_embeddings(user_content)?;
 
         let storage = self.storage.clone();
         let engine = storage.get().unwrap();

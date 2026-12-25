@@ -7,7 +7,7 @@ use uuid::Timestamp;
 
 #[derive(Debug, Deserialize, JsonSchema, Clone)]
 pub struct LogContent {
-    content: String,
+    pub content: String,
 }
 
 #[derive(Debug, Deserialize, Clone)]

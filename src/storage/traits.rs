@@ -122,6 +122,10 @@ pub trait StorageEngine: Send + Sync + 'static {
         embedding: Vec<f32>,
         project_lane: uuid::Uuid,
     ) -> Result<Vec<SlimUserEmbeddingInput>, StorageEngineErrors>;
+    async fn bulk_get_log_content(
+        &self,
+        ids: Vec<uuid::Uuid>,
+    ) -> Result<Vec<LogContent>, StorageEngineErrors>;
 }
 
 #[cfg(test)]
