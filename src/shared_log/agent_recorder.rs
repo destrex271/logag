@@ -52,15 +52,11 @@ impl AgentRecorder {
         });
 
         match embeddings {
-            Some(data) => {
-                return Ok(data);
-            }
-            None => {
-                Err(SharedLogErrors::UnableToGenerateEmbeddings(format!(
-                    "Unable to generate vector embeddings for {}",
-                    user_content.clone()
-                )))
-            }
+            Some(data) => Ok(data),
+            None => Err(SharedLogErrors::UnableToGenerateEmbeddings(format!(
+                "Unable to generate vector embeddings for {}",
+                user_content.clone()
+            ))),
         }
     }
 }
