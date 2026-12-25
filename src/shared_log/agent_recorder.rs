@@ -247,6 +247,28 @@ impl SharedLog for AgentRecorder {
         &self,
         user_event_ids: Vec<uuid::Uuid>,
     ) -> Result<Vec<LogEvent>, SharedLogErrors> {
+        let storage = self.storage.clone();
+        let engine = storage.get().ok_or_else(|| {
+            SharedLogErrors::UnexpectedStorageLevelError(StorageEngineErrors::NoDataForField(
+                "storage engine is not initialized".to_string(),
+            ))
+        })?;
+        let handle = Handle::current();
+
+        let ai_content_ids: Vec<uuid::Uuid> = tokio::task::block_in_place(|| {
+            handle.block_on(engine.bulk_get_ai_content_ids(user_event_ids))
+        })
+        .map_err(SharedLogErrors::UnexpectedStorageLevelError)?;
+
+        let ai_contents = tokio::task::block_in_place(|| {
+            handle.block_on(engine.bulk_get_log_content(ai_content_ids))
+        })
+        .map_err(SharedLogErrors::UnexpectedStorageLevelError)?;
+
+        Ok(ai_contents
+            .into_iter()
+            .map(|(id, content)| LogEvent::from_stored_content(id, content))
+            .collect())
     }
 }
 
