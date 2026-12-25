@@ -26,6 +26,10 @@ impl LLMResponse {
             consolidated_ai_response: None,
         }
     }
+
+    pub fn raw_response(&self) -> &str {
+        &self.raw_response
+    }
 }
 
 #[async_trait::async_trait]

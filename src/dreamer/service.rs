@@ -1,16 +1,23 @@
 use std::{collections::HashMap, fs::File, io::Read, path::Path, sync::Arc};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::{
-    global_config::GlobalConfig, llm::workers::{LLMWorker, LLMWorkerErrors}, shared_log::{self, agent_recorder::AgentRecorder, traits::SharedLog},
+    global_config::GlobalConfig,
+    llm::workers::{LLMWorker, LLMWorkerErrors},
+    shared_log::{
+        agent_recorder::AgentRecorder,
+        traits::{Event, SharedLog},
+    },
 };
 
 pub enum ConsolidationError {
     LLMFailure(LLMWorkerErrors),
     UnableToReadInstructions(String),
+    UnableToGenerateConsolidationPayload(String),
     UnreadableInputPrompt(String),
     UnableToPraseFinalPrompt(String),
+    UnableToParseConsolidationResponse(String),
     NotImplemented(String),
 }
 
@@ -19,11 +26,13 @@ pub enum ProcessTier {
     Tier3,
 }
 
+#[derive(Deserialize)]
 pub struct ConsolidateResponseSlice {
     user_prompt: String,
     agent_response: String,
 }
 
+#[derive(Deserialize)]
 pub struct ConsolidatedResponse {
     response: Vec<ConsolidateResponseSlice>,
 }
@@ -37,7 +46,7 @@ pub struct AgentPromptPayload {
 #[derive(Serialize)]
 pub struct ConsolidationPayload {
     user_prompt: String,
-    agent_prompts: AgentPromptPayload,
+    agent_prompts: Vec<AgentPromptPayload>,
 }
 
 #[derive(Serialize)]
@@ -74,11 +83,48 @@ impl MemoryConsolidator {
         expected_tiers: Vec<ProcessTier>,
         project_id: uuid::Uuid,
     ) -> Result<(), ConsolidationError> {
-        let grouped_user_prompts = self.shared_log.find_all_user_events_grouped_by_similar_for_project(project_id);
-        let ai_responses_for_user_prompts = self.shared_log
-        for tier_level in expected_tiers{
+        let grouped_user_prompts = self
+            .shared_log
+            .find_all_user_events_grouped_by_similar_for_project(project_id);
+        let ai_responses_for_user_prompts = self
+            .shared_log
+            .get_all_ai_prompts_for_user_prompt_ids(
+                grouped_user_prompts
+                    .as_ref()
+                    .map_err(|err| {
+                        ConsolidationError::UnableToGenerateConsolidationPayload(err.to_string())
+                    })?
+                    .iter()
+                    .flatten()
+                    .map(|(id, _)| *id)
+                    .collect(),
+            )
+            .map_err(|err| {
+                ConsolidationError::UnableToGenerateConsolidationPayload(err.to_string())
+            })?;
+        for tier_level in expected_tiers {
             // Create req.
-            let req = self.create_memory_consolidation_request(&tier_level, consolidation_request)
+            let consolidation_request = ConsolidationPayload {
+                user_prompt: grouped_user_prompts
+                    .as_ref()
+                    .map_err(|err| {
+                        ConsolidationError::UnableToGenerateConsolidationPayload(err.to_string())
+                    })?
+                    .iter()
+                    .flatten()
+                    .map(|(_, content)| content.clone())
+                    .collect::<Vec<String>>()
+                    .join("\n"),
+                agent_prompts: ai_responses_for_user_prompts
+                    .iter()
+                    .map(|event| AgentPromptPayload {
+                        timestamp: event.get_timestamp().max(0) as usize,
+                        content: event.get_content(),
+                    })
+                    .collect(),
+            };
+            let _req =
+                self.create_memory_consolidation_request(&tier_level, consolidation_request)?;
             // Send req.
             // Read Response of consolidation.
             // Store the generated facts.
@@ -131,11 +177,15 @@ impl MemoryConsolidator {
     ) -> Result<ConsolidatedResponse, ConsolidationError> {
         let payload = serde_json::to_string(&payload)
             .map_err(|err| ConsolidationError::UnableToPraseFinalPrompt(err.to_string()))?;
-        let _response = self
+        let response = self
             .worker
             .send_request(payload)
             .await
-            .map_err(ConsolidationError::LLMFailure);
-        Ok(ConsolidatedResponse { response: vec![] })
+            .map_err(ConsolidationError::LLMFailure)?;
+        let consolidated_response: ConsolidatedResponse =
+            serde_json::from_str(response.raw_response()).map_err(|err| {
+                ConsolidationError::UnableToParseConsolidationResponse(err.to_string())
+            })?;
+        Ok(consolidated_response)
     }
 }
