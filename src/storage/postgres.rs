@@ -433,8 +433,9 @@ impl StorageEngine for PostgresStorage {
         .await
         .map_err(|err| StorageEngineErrors::DatabaseError(Box::new(err)))?;
 
-        row.try_get("id")
-            .map_err(|_| StorageEngineErrors::NoDataForField("no fact user question id found".to_string()))
+        row.try_get("id").map_err(|_| {
+            StorageEngineErrors::NoDataForField("no fact user question id found".to_string())
+        })
     }
 
     async fn store_fact_agent_response(

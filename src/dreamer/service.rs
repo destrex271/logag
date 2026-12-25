@@ -181,9 +181,7 @@ impl MemoryConsolidator {
         let user_question_id = storage
             .store_fact_user_question(user_question, generated_on.clone())
             .await
-            .map_err(|err| {
-                ConsolidationError::UnableToStoreFactUserQuestion(err.to_string())
-            })?;
+            .map_err(|err| ConsolidationError::UnableToStoreFactUserQuestion(err.to_string()))?;
         storage
             .store_fact_agent_response(agent_response, generated_on, user_question_id)
             .await
