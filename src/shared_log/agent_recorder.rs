@@ -4,7 +4,7 @@ use crate::embeddings::fastembed::FastEmbeddingService;
 use crate::embeddings::traits::EmbeddingsService;
 use crate::global_config::GlobalConfig;
 use crate::shared_log::errors::SharedLogErrors;
-use crate::shared_log::log::{LogContent, LogEvent};
+use crate::shared_log::log::LogContent;
 use crate::shared_log::traits::{Event, SharedLog};
 use crate::shared_log::user_embedding_model::SlimUserEmbeddingInput;
 use crate::storage::traits::{StorageBackendProvider, StorageEngine, StorageEngineErrors};
@@ -38,11 +38,8 @@ impl AgentRecorder {
             .set(std::sync::Mutex::new(Box::new(model)));
     }
 
-   fn get_embeddings(
-       &self,
-       user_content: String,
-   ) -> Result<Vec<f32>, SharedLogErrors>{
-       let embeddings: Option<Vec<f32>> = self.embedding_model.get().and_then(|model| {
+    fn get_embeddings(&self, user_content: String) -> Result<Vec<f32>, SharedLogErrors> {
+        let embeddings: Option<Vec<f32>> = self.embedding_model.get().and_then(|model| {
             model.lock().ok().and_then(|mut m| {
                 m.generate_embeddings(vec![user_content.clone()])
                     .ok()
@@ -61,7 +58,7 @@ impl AgentRecorder {
                 )));
             }
         };
-   }
+    }
 }
 
 impl SharedLog for AgentRecorder {
@@ -150,24 +147,6 @@ impl SharedLog for AgentRecorder {
         });
     }
 
-    fn find_all_similar_user_events(
-        &self,
-        user_content: String,
-        project_lane: uuid::Uuid,
-    ) -> Result<Vec<Vec<String>>, SharedLogErrors> {
-        let embeddings_data = self.get_embeddings(user_content)?;
-
-        let storage = self.storage.clone();
-        let engine = storage.get().unwrap();
-        let handle = Handle::current();
-        let result: Result<Vec<SlimUserEmbeddingInput>, StorageEngineErrors> =
-            tokio::task::block_in_place(|| {
-                handle.block_on(
-                    engine.get_all_similar_user_input_embedding(embeddings_data, project_lane),
-                )
-            });
-    }
-
     fn find_similar_user_event(
         &self,
         user_content: String,
@@ -225,22 +204,43 @@ impl SharedLog for AgentRecorder {
                 handle.block_on(engine.get_all_user_events_for_project_lane(project_lane))
             });
 
-        let events = result.map_err(|err| SharedLogErrors::UnexpectedStorageLevelError(err));
+        let events = result.map_err(SharedLogErrors::UnexpectedStorageLevelError)?;
+        let mut grouped_events: Vec<Vec<String>> = Vec::new();
+        let mut already_read_events: HashSet<uuid::Uuid> = HashSet::new();
 
-        let final_result: Result<Vec<Vec<String>>, StorageEngineErrors> =
-            tokio::task::block_in_place(|events| {
-                let grouped_events: Vec<Vec<String>> = Vec::new();
-                let already_read_events: HashSet<uuid::Uuid> = HashSet::new();
-                let handle = Handle::current();
-                for event in events {
-                    if already_read_events.contains(event[0]) {
-                        continue;
-                    }
-                    let similar_events = handle.block_on(engine.)
+        for (event_id, content) in events {
+            if already_read_events.contains(&event_id) {
+                continue;
+            }
+            already_read_events.insert(event_id);
+
+            let embedding = self.get_embeddings(content)?;
+            let similar_events: Vec<SlimUserEmbeddingInput> = tokio::task::block_in_place(|| {
+                handle
+                    .block_on(engine.get_all_similar_user_input_embedding(embedding, project_lane))
+            })
+            .map_err(SharedLogErrors::UnexpectedStorageLevelError)?;
+
+            let mut ids: Vec<uuid::Uuid> = vec![event_id];
+            for similar_event in similar_events {
+                if already_read_events.insert(similar_event.user_event_id) {
+                    ids.push(similar_event.user_event_id);
                 }
-            });
+            }
 
-        final_result
+            let contents =
+                tokio::task::block_in_place(|| handle.block_on(engine.bulk_get_log_content(ids)))
+                    .map_err(SharedLogErrors::UnexpectedStorageLevelError)?;
+
+            grouped_events.push(
+                contents
+                    .into_iter()
+                    .map(|log_content| log_content.get_content())
+                    .collect(),
+            );
+        }
+
+        Ok(grouped_events)
     }
 }
 
@@ -349,6 +349,13 @@ pub(crate) mod test_utils {
             _embedding: Vec<f32>,
             _project_lane: uuid::Uuid,
         ) -> Result<Vec<SlimUserEmbeddingInput>, StorageEngineErrors> {
+            Ok(Vec::new())
+        }
+
+        async fn bulk_get_log_content(
+            &self,
+            _ids: Vec<uuid::Uuid>,
+        ) -> Result<Vec<LogContent>, StorageEngineErrors> {
             Ok(Vec::new())
         }
     }
