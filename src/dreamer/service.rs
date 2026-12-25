@@ -23,6 +23,38 @@ pub enum ConsolidationError {
     NotImplemented(String),
 }
 
+impl std::fmt::Display for ConsolidationError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            ConsolidationError::LLMFailure(err) => match err {
+                LLMWorkerErrors::ProviderError(msg) => write!(f, "LLM provider error: {}", msg),
+            },
+            ConsolidationError::UnableToReadInstructions(msg) => {
+                write!(f, "unable to read instructions: {}", msg)
+            }
+            ConsolidationError::UnableToGenerateConsolidationPayload(msg) => {
+                write!(f, "unable to generate consolidation payload: {}", msg)
+            }
+            ConsolidationError::UnreadableInputPrompt(msg) => {
+                write!(f, "unreadable input prompt: {}", msg)
+            }
+            ConsolidationError::UnableToPraseFinalPrompt(msg) => {
+                write!(f, "unable to parse final prompt: {}", msg)
+            }
+            ConsolidationError::UnableToParseConsolidationResponse(msg) => {
+                write!(f, "unable to parse consolidation response: {}", msg)
+            }
+            ConsolidationError::UnableToStoreFactUserQuestion(msg) => {
+                write!(f, "unable to store fact user question: {}", msg)
+            }
+            ConsolidationError::UnableToStoreFactAgentResponse(msg) => {
+                write!(f, "unable to store fact agent response: {}", msg)
+            }
+            ConsolidationError::NotImplemented(msg) => write!(f, "not implemented: {}", msg),
+        }
+    }
+}
+
 #[derive(Clone, PartialEq, Eq, Hash)]
 pub enum ProcessTier {
     Tier3,
@@ -65,7 +97,7 @@ pub struct MemoryConsolidator {
 
 impl MemoryConsolidator {
     #![allow(dead_code)]
-    fn new(worker: Box<dyn LLMWorker>, global_config: &GlobalConfig) -> Self {
+    pub fn new(worker: Box<dyn LLMWorker>, global_config: &GlobalConfig) -> Self {
         let mut map: HashMap<ProcessTier, String> = HashMap::new();
         let recorder = Arc::new(AgentRecorder::new());
         map.insert(
@@ -87,15 +119,14 @@ impl MemoryConsolidator {
     ) -> Result<(), ConsolidationError> {
         let grouped_user_prompts = self
             .shared_log
-            .find_all_user_events_grouped_by_similar_for_project(project_id);
+            .find_all_user_events_grouped_by_similar_for_project(project_id)
+            .map_err(|err| {
+                ConsolidationError::UnableToGenerateConsolidationPayload(err.to_string())
+            })?;
         let ai_responses_for_user_prompts = self
             .shared_log
             .get_all_ai_prompts_for_user_prompt_ids(
                 grouped_user_prompts
-                    .as_ref()
-                    .map_err(|err| {
-                        ConsolidationError::UnableToGenerateConsolidationPayload(err.to_string())
-                    })?
                     .iter()
                     .flatten()
                     .map(|(id, _)| *id)
@@ -108,10 +139,6 @@ impl MemoryConsolidator {
             // Create req.
             let consolidation_request = ConsolidationPayload {
                 user_prompt: grouped_user_prompts
-                    .as_ref()
-                    .map_err(|err| {
-                        ConsolidationError::UnableToGenerateConsolidationPayload(err.to_string())
-                    })?
                     .iter()
                     .flatten()
                     .map(|(_, content)| content.clone())
