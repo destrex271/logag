@@ -41,7 +41,7 @@ impl DreamerHTTPHandler {
                 format!("Failed to parse body as TriggerDreamsPayload: {}", err),
             )
         })?;
-        let project_lane = uuid::Uuid::parse_str(&payload.project_id).map_err(|err| {
+        let project_lane = uuid::Uuid::parse_str(&payload.project_lane).map_err(|err| {
             (
                 StatusCode::BAD_REQUEST,
                 format!("Invalid project id: {}", err),
