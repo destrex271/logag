@@ -10,8 +10,7 @@ use crate::dreamer::service::{MemoryConsolidator, ProcessTier};
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TriggerDreamsPayload {
-    #[serde(alias = "projectLane")]
-    pub project_id: String,
+    pub project_lane: String,
 }
 
 pub struct DreamerHTTPHandler {
@@ -42,7 +41,7 @@ impl DreamerHTTPHandler {
                 format!("Failed to parse body as TriggerDreamsPayload: {}", err),
             )
         })?;
-        let project_id = uuid::Uuid::parse_str(&payload.project_id).map_err(|err| {
+        let project_lane = uuid::Uuid::parse_str(&payload.project_id).map_err(|err| {
             (
                 StatusCode::BAD_REQUEST,
                 format!("Invalid project id: {}", err),
@@ -51,7 +50,7 @@ impl DreamerHTTPHandler {
 
         handler
             .consolidator
-            .trigger_dreams_for_project(vec![ProcessTier::Tier3], project_id)
+            .trigger_dreams_for_project(vec![ProcessTier::Tier3], project_lane)
             .await
             .map_err(|err| {
                 (
