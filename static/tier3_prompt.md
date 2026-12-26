@@ -4,17 +4,16 @@
 
 Generate facts from a set of shared conversation logs. Based on conversation logs, the following artifacts should be generated for the agent's use:
 
- - Clean up 'rejected' turn data from the conversation history.
- - Summarize entire conversation set.
- - Generate multiple possible user query variations to increase match criteria.
+ - Consolidate related conversation turns into reusable question and answer pairs.
 
 ## Where are tier 3 responses stored?
 
- - Summary is discarded and is only for agent's internal contemplation, this is generated in tier 2 after holistcly reviewing tier 3 and 4.
- - Remove question and response data for 'rejected' turn.
- - Populate agent questions and link them to answers for the increased surface area. For this the agent response across similar queries should be consolidted into a single answer.
+ - Each pair is stored as a fact user question and a fact agent response.
+ - Combine genuinely similar questions into one clear canonical question and one accurate answer. Do not invent details.
 
 ## Agent Response format:
 
- - Response format includes:
- - ```{"to_remove":[{<user_prompt>: <agent_response>}], "to_add": {"agent_response": <>, "related_prompts": [...]}}```
+ - Return only valid JSON with this exact top-level shape:
+ - ```{"response":[{"user_prompt":"canonical question","agent_response":"consolidated answer"}]}```
+ - `response` must always be an array. Each item must contain string fields `user_prompt` and `agent_response`.
+ - Do not include markdown fences, commentary, or additional top-level fields.
